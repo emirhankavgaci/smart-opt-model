@@ -1,67 +1,78 @@
 import os
+import numpy as np
 import matplotlib.pyplot as plt
 from src.preprocessing import load_and_preprocess_data
 from src.fitness import FeatureSelectionFitness
+from src.baseline import run_baseline
 from src.optimizers.pso import BPSO
 from src.optimizers.gwo import BGWO
 
-def ensure_dir(directory: str):
-    if not os.path.exists(directory):
-        os.makedirs(directory)
-
-def plot_convergence(pso_curve: list, gwo_curve: list, title: str, ylabel: str, filename: str):
-    """Plots and saves the convergence tracking of the optimizers."""
-    plt.figure(figsize=(10, 5))
-    plt.plot(pso_curve, label='BPSO', marker='o', markersize=4, linestyle='-', linewidth=2)
-    plt.plot(gwo_curve, label='BGWO', marker='s', markersize=4, linestyle='--', linewidth=2)
-    plt.title(title, fontsize=14, fontweight='bold')
-    plt.xlabel('Iterations', fontsize=12)
-    plt.ylabel(ylabel, fontsize=12)
-    plt.legend(loc='best')
-    plt.grid(True, linestyle=':', alpha=0.7)
+def plot_convergence(bpso_curve, bgwo_curve, save_dir):
+    """Generates and saves the convergence curve plot for the paper."""
+    plt.figure(figsize=(10, 6))
+    plt.plot(bpso_curve, label='BPSO', linewidth=2, marker='o', markevery=5)
+    plt.plot(bgwo_curve, label='BGWO', linewidth=2, marker='s', markevery=5)
     
-    save_path = os.path.join('results', 'figures', filename)
-    plt.savefig(save_path, dpi=300, bbox_inches='tight')
+    plt.title('Convergence Curves: BPSO vs BGWO', fontsize=14, fontweight='bold')
+    plt.xlabel('Iteration', fontsize=12)
+    plt.ylabel('Best Fitness Score (Lower is Better)', fontsize=12)
+    plt.grid(True, linestyle='--', alpha=0.7)
+    plt.legend(fontsize=12)
+    
+    plt.tight_layout()
+    plt.savefig(os.path.join(save_dir, 'convergence_fitness.png'), dpi=300)
     plt.close()
 
-if __name__ == "__main__":
-    print("=== MULTI-OBJECTIVE FEATURE SELECTION: BPSO vs BGWO ===")
-    
+def main():
+    # 1. Setup paths
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    ensure_dir(os.path.join(BASE_DIR, 'results', 'figures'))
-    ensure_dir(os.path.join(BASE_DIR, 'results', 'metrics'))
+    DATA_PATH = os.path.join(BASE_DIR, 'data', 'raw', 'leukemia.arff')
+    FIGURES_DIR = os.path.join(BASE_DIR, 'results', 'figures')
     
-    filepath = os.path.join(BASE_DIR, 'data', 'raw', 'leukemia.arff')
-    X, y, feature_names = load_and_preprocess_data(filepath)
-    dim = X.shape[1]
-    
+    os.makedirs(FIGURES_DIR, exist_ok=True)
+
+    print("="*50)
+    print(" MULTI-OBJECTIVE FEATURE SELECTION: BPSO vs BGWO ".center(50, "="))
+    print("="*50)
+
+    # 2. Load and Preprocess Data
+    X, y, feature_names = load_and_preprocess_data(DATA_PATH)
+    total_features = X.shape[1]
+
+    # 3. Run Baseline Models (Without Optimization)
+    run_baseline(X, y)
+
+    # 4. Initialize the multi-objective fitness evaluator
+    # We use KNN as the base evaluator to prove the Curse of Dimensionality is broken
     fitness_evaluator = FeatureSelectionFitness(X, y, classifier='knn', alpha=0.99, random_state=63)
     
-    POP_SIZE = 10
+    # Common hyperparameters for testing (For final paper, use pop_size=30, max_iter=100)
+    POP_SIZE = 20
     MAX_ITER = 20
 
-    print("\n[--- Starting BPSO Optimization ---]")
-    pso = BPSO(fitness_evaluator.evaluate, dim=dim, pop_size=POP_SIZE, max_iter=MAX_ITER)
-    pso_best_pos, pso_best_fit = pso.optimize()
+    # 5. Run Binary PSO
+    bpso = BPSO(fitness_evaluator.evaluate, dim=total_features, pop_size=POP_SIZE, max_iter=MAX_ITER)
+    bpso_best_pos, bpso_best_fit = bpso.optimize()
+    bpso_selected_features = np.sum(bpso_best_pos)
 
-    print("\n[--- Starting BGWO Optimization ---]")
-    gwo = BGWO(fitness_evaluator.evaluate, dim=dim, pop_size=POP_SIZE, max_iter=MAX_ITER)
-    gwo_best_pos, gwo_best_fit = gwo.optimize()
-    
+    # 6. Run Binary GWO
+    bgwo = BGWO(fitness_evaluator.evaluate, dim=total_features, pop_size=POP_SIZE, max_iter=MAX_ITER)
+    bgwo_best_pos, bgwo_best_fit = bgwo.optimize()
+    bgwo_selected_features = np.sum(bgwo_best_pos)
+
+    # 7. Generate and save publication-ready plots
+    print("\n[+] Exporting high-resolution convergence plots...")
+    plot_convergence(bpso.convergence_curve, bgwo.convergence_curve, FIGURES_DIR)
+
+    # 8. Final Report
     print("\n" + "="*50)
-    print(" EXPERIMENT RESULTS (BASELINE KNN F1: 0.6933) ".center(50, "="))
+    print(" FINAL EXPERIMENT SUMMARY ".center(50, "="))
     print("="*50)
-    print(f"BPSO Selected Features : {int(sum(pso_best_pos))} / {dim}")
-    print(f"BGWO Selected Features : {int(sum(gwo_best_pos))} / {dim}")
-    
-    plot_convergence(pso.convergence_curve, gwo.convergence_curve, 
-                     'Convergence Analysis (Fitness Minimization)', 
-                     'Objective Value (Fitness)', 'convergence_fitness.png')
-    
-    plot_convergence(pso.f1_curve, gwo.f1_curve, 
-                     'F1-Score Evolution Across Generations', 
-                     'F1-Score', 'convergence_f1.png')
-    
-    print("\n[+] Visualizations successfully exported to 'results/figures/'.")
-    # Note for Future Article: Additional plots like Confusion Matrix, 
-    # K-Fold Variance Boxplots, and Feature Selection Heatmaps will be generated during the reporting phase.
+    print(f"Total Original Features : {total_features}")
+    print(f"BPSO Selected Features  : {bpso_selected_features} (Fitness: {bpso_best_fit:.4f})")
+    print(f"BGWO Selected Features  : {bgwo_selected_features} (Fitness: {bgwo_best_fit:.4f})")
+    print(f"Visualizations saved to : {FIGURES_DIR}")
+    print("="*50 + "\n")
+
+if __name__ == "__main__":
+    main()
