@@ -1,12 +1,13 @@
 import numpy as np
-from typing import Tuple
-from sklearn.model_selection import StratifiedKFold, cross_val_score
+from typing import Tuple, Dict
+from sklearn.model_selection import StratifiedKFold, cross_val_score, cross_validate
 from sklearn.preprocessing import StandardScaler
 from sklearn.feature_selection import VarianceThreshold
 from sklearn.pipeline import make_pipeline
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.svm import SVC
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import make_scorer, matthews_corrcoef
 
 class FeatureSelectionFitness:
     """
@@ -28,7 +29,6 @@ class FeatureSelectionFitness:
 
     def _build_model_pipeline(self):
         """Builds a leakage-free pipeline with variance filter, scaler, and classifier."""
-        # Select base classifier
         if self.classifier_name == 'knn':
             clf = KNeighborsClassifier(n_neighbors=3)
         elif self.classifier_name == 'svm':
@@ -47,30 +47,61 @@ class FeatureSelectionFitness:
 
     def evaluate(self, binary_mask: np.ndarray) -> Tuple[float, float, int]:
         """
+        Fast evaluation used inside the optimization loop.
         Takes a binary array (e.g., [1, 0, 1...]) representing selected genes.
         Returns: (fitness_score, f1_score, selected_gene_count)
         """
-        # Find the index of genes where the mask is 1
         selected_indices = np.where(binary_mask == 1)[0]
         selected_count = len(selected_indices)
 
-        # Extreme case penalty: If the optimizer selects 0 genes, fitness is terrible (1.0)
         if selected_count == 0:
             return 1.0, 0.0, 0
 
-        # Slice the dataset to keep only the selected genes
         X_subset = self.X[:, selected_indices]
         pipeline = self._build_model_pipeline()
 
-        # Run 10-Fold CV and get the average F1-Score
         f1_scores = cross_val_score(pipeline, X_subset, self.y, cv=self.cv, scoring='f1', n_jobs=-1)
-        mean_f1 = np.mean(f1_scores)
+        mean_f1 = float(np.mean(f1_scores))
 
-        # Multi-objective calculation
         error_rate = 1.0 - mean_f1
         feature_ratio = selected_count / self.total_features
-        
-        # Lower fitness is better (Minimization problem)
         fitness = (self.alpha * error_rate) + ((1.0 - self.alpha) * feature_ratio)
 
         return fitness, mean_f1, selected_count
+
+    def evaluate_detailed(self, binary_mask: np.ndarray) -> Dict[str, float]:
+        """
+        Computes exact 10-Fold CV Accuracy, F1-Score, MCC, and Fitness for a final selected subset.
+        Eliminates any hardcoded metric approximations.
+        """
+        selected_indices = np.where(binary_mask == 1)[0]
+        selected_count = int(len(selected_indices))
+
+        if selected_count == 0:
+            return {'fitness': 1.0, 'accuracy': 0.0, 'f1': 0.0, 'mcc': 0.0, 'features': 0}
+
+        X_subset = self.X[:, selected_indices]
+        pipeline = self._build_model_pipeline()
+
+        scoring = {
+            'accuracy': 'accuracy',
+            'f1': 'f1',
+            'mcc': make_scorer(matthews_corrcoef)
+        }
+
+        results = cross_validate(pipeline, X_subset, self.y, cv=self.cv, scoring=scoring, n_jobs=-1)
+        mean_acc = float(np.mean(results['test_accuracy']))
+        mean_f1 = float(np.mean(results['test_f1']))
+        mean_mcc = float(np.mean(results['test_mcc']))
+
+        error_rate = 1.0 - mean_f1
+        feature_ratio = selected_count / self.total_features
+        fitness = float((self.alpha * error_rate) + ((1.0 - self.alpha) * feature_ratio))
+
+        return {
+            'fitness': fitness,
+            'accuracy': mean_acc,
+            'f1': mean_f1,
+            'mcc': mean_mcc,
+            'features': selected_count
+        }
