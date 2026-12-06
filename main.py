@@ -250,9 +250,9 @@ def main():
 
     fitness_evaluator = FeatureSelectionFitness(X, y, classifier='knn', alpha=0.99, random_state=63)
     
-    # HYPERPARAMETERS
-    POP_SIZE = 20
-    MAX_ITER = 20
+    # HYPERPARAMETERS (used 20x20 for testing and 30x100 for the run)
+    POP_SIZE = 30 
+    MAX_ITER = 100
 
     start_time = time.time()
     bpso = BPSO(fitness_evaluator.evaluate, dim=total_features, pop_size=POP_SIZE, max_iter=MAX_ITER)
