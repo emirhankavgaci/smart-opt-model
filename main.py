@@ -16,7 +16,7 @@ from src.optimizers.gwo import BGWO
 
 def perform_eda(X, y, feature_names, save_dir):
     """Exploratory Data Analysis: PCA and Welch's t-test for statistical gene significance."""
-    print("[+] Executing Pre-AI Exploratory Data Analysis (EDA)...")
+    print("Exploratory Data Analysis (EDA)")
     scaler = StandardScaler()
     X_scaled = scaler.fit_transform(X)
     pca = PCA(n_components=2, random_state=63)
@@ -313,7 +313,7 @@ def main():
     consensus_metrics = fitness_evaluator.evaluate_detailed(consensus_mask)
     consensus_indices = np.where(consensus_mask == 1)[0]
 
-    print("\n[+] Generating high-resolution publication-ready plots...")
+    print("\n Generating Plots : ")
     plot_pca_before_after(X, y, consensus_mask, FIGURES_DIR)
     plot_convergence(bpso.convergence_curve, bgwo.convergence_curve, FIGURES_DIR)
     plot_performance_comparison(

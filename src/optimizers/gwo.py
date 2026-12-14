@@ -62,7 +62,7 @@ class BGWO(BaseOptimizer):
                 # Average continuous step
                 X_new = (X1 + X2 + X3) / 3.0
                 
-                # UPGRADE: Shifted Sigmoid
+                # Updated to Shifted Sigmoid
                 # Centers around 0.5 to prevent jumping to 50% features randomly
                 probabilities = 1.0 / (1.0 + np.exp(-10.0 * (X_new - 0.5)))
                 

@@ -45,7 +45,7 @@ class BPSO(BaseOptimizer):
                 
                 self.velocities[i] = (self.w * self.velocities[i]) + cognitive + social
                 
-                # UPGRADE: V-Shaped Transfer Function |tanh(x)|
+                # Updated to: V-Shaped Transfer Function |tanh(x)|
                 # Prevents the Zero-Velocity Trap by keeping 0 velocity at 0% flip probability
                 probabilities = np.abs(np.tanh(self.velocities[i]))
                 

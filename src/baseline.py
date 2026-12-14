@@ -57,7 +57,6 @@ def run_baseline(X: np.ndarray, y: np.ndarray) -> dict:
         if name == 'KNN':
             knn_final_metrics = model_info.copy()
 
-    # Keep top-level keys for backward compatibility while also storing 'all_models'
     knn_final_metrics['all_models'] = all_metrics
     print("\n" + "="*60 + "\n")
     return knn_final_metrics

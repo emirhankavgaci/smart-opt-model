@@ -22,7 +22,7 @@ class FeatureSelectionFitness:
         # Trade-off parameter: 99% importance to Error Rate, 1% to Feature Size
         self.alpha = alpha 
         
-        # 10-Fold CV ensures robust evaluation across all data splits
+        # 10-Fold CV 
         self.cv = StratifiedKFold(n_splits=10, shuffle=True, random_state=random_state)
         self.classifier_name = classifier.lower()
         self.random_state = random_state
@@ -72,7 +72,6 @@ class FeatureSelectionFitness:
     def evaluate_detailed(self, binary_mask: np.ndarray) -> Dict[str, float]:
         """
         Computes exact 10-Fold CV Accuracy, F1-Score, MCC, and Fitness for a final selected subset.
-        Eliminates any hardcoded metric approximations.
         """
         selected_indices = np.where(binary_mask == 1)[0]
         selected_count = int(len(selected_indices))
